@@ -9,6 +9,8 @@ const MAX_CODE = 12_000;
 const MAX_INPUT = 10_000;
 const MAX_OUTPUT = 16_384;
 const TIMEOUT_MS = 10_000;
+const MAX_CONCURRENT_RUNS = 2;
+let activeRuns = 0;
 
 const RUNTIMES = {
   python: {
@@ -151,8 +153,14 @@ const server = http.createServer(async (req, res) => {
     if (stdin.length > MAX_INPUT) return send(res, 400, { error: "Input is too long (max 10,000 characters)." });
     if (!RUNTIMES[language]) return send(res, 400, { error: "Unsupported execution language. Supported: Python, JavaScript, Java, C++." });
 
-    const result = await runInContainer({ code, language, stdin });
-    return send(res, 200, result);
+    if (activeRuns >= MAX_CONCURRENT_RUNS) return send(res, 429, { error: "Executor is busy. Try again shortly." });
+    activeRuns += 1;
+    try {
+      const result = await runInContainer({ code, language, stdin });
+      return send(res, 200, result);
+    } finally {
+      activeRuns -= 1;
+    }
   } catch (error) {
     return send(res, 400, { error: error instanceof Error ? error.message : "Execution request failed." });
   }
