@@ -63,6 +63,7 @@ import { CodeBlock } from "./code-block";
 import { IssueCard } from "./issue-card";
 import { HistoryPanel } from "./history-panel";
 import { DiffViewer } from "./diff-viewer";
+import type { ExecutionResult } from "@/lib/execute-types";
 
 type ResultView = DebugResult & { originalCode: string };
 
@@ -85,6 +86,10 @@ export function DebuggerWorkspace() {
   const [activeTab, setActiveTab] = React.useState("fixed");
   const [showOriginal, setShowOriginal] = React.useState(false);
   const [fixDecision, setFixDecision] = React.useState<"accepted" | "rejected" | null>(null);
+  const [stdin, setStdin] = React.useState("");
+  const [expectedOutput, setExpectedOutput] = React.useState("");
+  const [executing, setExecuting] = React.useState(false);
+  const [execution, setExecution] = React.useState<ExecutionResult | null>(null);
 
   const [history, setHistory] = React.useState<DebugSessionRecord[]>([]);
   const [activeHistoryId, setActiveHistoryId] = React.useState<string | null>(
@@ -115,6 +120,7 @@ export function DebuggerWorkspace() {
       return;
     }
     setLoading(true);
+    setExecution(null);
     setError(null);
     setActiveHistoryId(null);
     setFixDecision(null);
@@ -148,12 +154,42 @@ export function DebuggerWorkspace() {
     }
   };
 
+  const handleRunCode = async () => {
+    if (!code.trim()) {
+      toast({ title: "Nothing to run", description: "Paste code first.", variant: "destructive" });
+      return;
+    }
+    setExecuting(true);
+    setExecution(null);
+    try {
+      const res = await fetch("/api/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code,
+          language,
+          stdin,
+          expectedOutput: expectedOutput.trim() ? expectedOutput : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Code execution failed.");
+      setExecution(data.result as ExecutionResult);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unexpected execution error.";
+      toast({ title: "Execution failed", description: msg, variant: "destructive" });
+    } finally {
+      setExecuting(false);
+    }
+  };
+
   const handleLoadSample = (sampleId: string) => {
     const sample = SAMPLE_CODES.find((s) => s.id === sampleId);
     if (!sample) return;
     setLanguage(sample.language);
     setCode(sample.code);
     setHint(sample.hint);
+    setExecution(null);
     setResult(null);
     setError(null);
     setActiveHistoryId(null);
@@ -164,6 +200,7 @@ export function DebuggerWorkspace() {
   const handleClear = () => {
     setCode("");
     setHint("");
+    setExecution(null);
     setResult(null);
     setError(null);
     setActiveHistoryId(null);
@@ -174,6 +211,7 @@ export function DebuggerWorkspace() {
     setLanguage(s.language);
     setCode(s.originalCode);
     setHint("");
+    setExecution(null);
     setResult({
       language: s.language,
       summary: s.summary,
@@ -214,7 +252,7 @@ export function DebuggerWorkspace() {
           {/* ---------- INPUT PANEL ---------- */}
           <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/60 p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={language} onValueChange={setLanguage}>
+              <Select value={language} onValueChange={(value) => { setLanguage(value); setExecution(null); }}>
                 <SelectTrigger className="w-[180px]" aria-label="Language">
                   <Terminal className="mr-2 h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   <SelectValue />
@@ -276,7 +314,7 @@ export function DebuggerWorkspace() {
             <div className="relative mt-3 flex-1">
               <Textarea
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => { setCode(e.target.value); setExecution(null); }}
                 spellCheck={false}
                 placeholder="// Paste your buggy code here…"
                 className="min-h-[340px] resize-none rounded-xl border-border bg-[#1e1e2e] font-mono text-[13px] leading-relaxed text-foreground shadow-inner placeholder:text-muted-foreground/50 focus-visible:ring-emerald-500/40 dark:text-slate-100"
@@ -304,6 +342,22 @@ export function DebuggerWorkspace() {
                 className="bg-background"
               />
             </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Program input (stdin)</label>
+                <Textarea value={stdin} onChange={(e) => setStdin(e.target.value)} placeholder="Optional input passed to your program" className="min-h-20 resize-y bg-background font-mono text-xs" />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Expected output (optional)</label>
+                <Textarea value={expectedOutput} onChange={(e) => setExpectedOutput(e.target.value)} placeholder="Paste expected stdout to compare" className="min-h-20 resize-y bg-background font-mono text-xs" />
+              </div>
+            </div>
+
+            <Button onClick={handleRunCode} disabled={executing} variant="outline" size="lg" className="mt-4 w-full gap-2">
+              {executing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+              {executing ? "Running in isolated container…" : "Run code"}
+            </Button>
 
             <Button
               onClick={handleDebug}
@@ -335,7 +389,36 @@ export function DebuggerWorkspace() {
               </Alert>
             )}
 
-            {!result && !loading && !error && <EmptyState />}
+            {!result && !loading && !error && !execution && <EmptyState />}
+
+            {execution && !executing && (
+              <div className="mb-4 space-y-3 rounded-xl border border-border bg-background/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="h-4 w-4" />
+                    <span className="text-sm font-semibold">Execution result</span>
+                    <Badge variant={execution.exitCode === 0 && !execution.timedOut ? "secondary" : "destructive"}>
+                      {execution.timedOut ? "Timed out" : execution.exitCode === 0 ? "Completed" : `Exit code ${execution.exitCode}`}
+                    </Badge>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{execution.durationMs} ms</span>
+                </div>
+                {execution.outputMatched !== null && (
+                  <div className={cn("rounded-lg px-3 py-2 text-xs font-medium", execution.outputMatched ? "bg-emerald-500/10 text-emerald-600" : "bg-amber-500/10 text-amber-600")}>
+                    {execution.outputMatched ? "Output matches expected output." : "Output does not match expected output."}
+                  </div>
+                )}
+                {execution.outputExceeded && <p className="text-xs text-destructive">Output limit reached. Remaining output was stopped.</p>}
+                <div>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">stdout</p>
+                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 font-mono text-xs">{execution.stdout || "(no output)"}</pre>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">stderr</p>
+                  <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 font-mono text-xs">{execution.stderr || "(no errors)"}</pre>
+                </div>
+              </div>
+            )}
 
             {loading && <LoadingState />}
 

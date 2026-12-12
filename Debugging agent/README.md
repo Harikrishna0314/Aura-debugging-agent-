@@ -44,6 +44,21 @@ Open http://localhost:3000.
 
 For a production build, use `npm run build`; the configured `start` script runs the standalone server with Bun.
 
+## Run code safely
+
+Aura's **Run code** action sends snippets to a separate executor service. It currently supports Python, JavaScript, Java, and C++. The executor launches a fresh Docker container for each run, disables container networking, and applies memory, CPU, process, filesystem, output, and wall-clock limits. It captures stdout, stderr, exit status, and timeout state. If expected output is supplied, Aura compares it with stdout (normalizing CRLF line endings).
+
+The executor is a separate service because typical Next.js serverless hosts cannot safely or reliably launch Docker containers. Follow [executor/README.md](executor/README.md) to build and deploy it on a dedicated Linux execution host with Docker Engine.
+
+Configure these server-only Next.js variables:
+
+- `EXECUTOR_URL`: private URL of executor, e.g. `http://127.0.0.1:8080`.
+- `EXECUTOR_TOKEN`: long random secret shared with executor.
+
+Never expose executor URL/token through `NEXT_PUBLIC_` variables. Do not expose executor port publicly. Docker socket access is highly privileged; use a dedicated host/VM, firewall access to the app server, and prefer remote Docker Engine over mutually authenticated TLS for production.
+
+An AI-generated fix is only a suggestion. Run it and compare output against tests before treating it as verified. Execution is currently limited to the four listed languages; other languages remain available for AI analysis only.
+
 ## Troubleshooting
 
 - **“AI provider is not configured”**: set `ZAI_API_KEY` in the server environment and restart/redeploy.

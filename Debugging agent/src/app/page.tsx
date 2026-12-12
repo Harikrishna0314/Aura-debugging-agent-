@@ -40,9 +40,8 @@ export default function Home() {
 
               <h1 className="text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
                 <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent">
-                  AuraDebug
-                </span>{" "}
-                Agent
+                  Debugs any Code!
+                </span>
               </h1>
 
               <p className="mx-auto mt-5 max-w-2xl text-pretty text-base text-muted-foreground sm:text-lg">
