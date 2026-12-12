@@ -24,6 +24,7 @@ docker run -d --name aura-executor \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8080:8080 \
   -e EXECUTOR_TOKEN='replace-with-a-long-random-secret' \
+  --tmpfs /tmp:rw,nosuid,size=1m \
   -v /var/run/docker.sock:/var/run/docker.sock \
   aura-executor
 ```
