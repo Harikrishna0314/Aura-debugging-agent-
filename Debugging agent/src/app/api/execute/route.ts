@@ -50,6 +50,7 @@ export async function POST(request: Request) {
 
     const output = String(payload.stdout ?? "");
     const normalise = (value: string) => value.replace(/\r\n/g, "\n");
+    const resultPasses = (value: Record<string, unknown>) => value.exitCode === 0 && !value.timedOut && !value.outputExceeded;
     const result: ExecutionResult = {
       stdout: output,
       stderr: String(payload.stderr ?? ""),
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
       outputExceeded: Boolean(payload.outputExceeded),
       durationMs: Number(payload.durationMs) || 0,
       expectedOutput,
-      outputMatched: expectedOutput === null ? null : normalise(output) === normalise(expectedOutput),
+      outputMatched: expectedOutput === null ? null : resultPasses(payload) && normalise(output) === normalise(expectedOutput),
     };
 
     return NextResponse.json({ success: true, result });
