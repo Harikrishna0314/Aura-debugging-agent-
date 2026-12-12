@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     }
 
     const output = String(payload.stdout ?? "");
-    const normalise = (value: string) => value.replace(/\r\n/g, "\n");
+    const normalise = (value: string) => value.replace(/\r\n/g, "\n").replace(/\n$/, "");
     const resultPasses = (value: Record<string, unknown>) => value.exitCode === 0 && !value.timedOut && !value.outputExceeded;
     const result: ExecutionResult = {
       stdout: output,
