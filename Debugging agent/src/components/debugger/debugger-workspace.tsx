@@ -120,6 +120,7 @@ export function DebuggerWorkspace() {
       return;
     }
     setLoading(true);
+    setExecution(null);
     setError(null);
     setActiveHistoryId(null);
     setFixDecision(null);
@@ -188,6 +189,7 @@ export function DebuggerWorkspace() {
     setLanguage(sample.language);
     setCode(sample.code);
     setHint(sample.hint);
+    setExecution(null);
     setResult(null);
     setError(null);
     setActiveHistoryId(null);
@@ -198,6 +200,7 @@ export function DebuggerWorkspace() {
   const handleClear = () => {
     setCode("");
     setHint("");
+    setExecution(null);
     setResult(null);
     setError(null);
     setActiveHistoryId(null);
@@ -208,6 +211,7 @@ export function DebuggerWorkspace() {
     setLanguage(s.language);
     setCode(s.originalCode);
     setHint("");
+    setExecution(null);
     setResult({
       language: s.language,
       summary: s.summary,
@@ -248,7 +252,7 @@ export function DebuggerWorkspace() {
           {/* ---------- INPUT PANEL ---------- */}
           <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/60 p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={language} onValueChange={setLanguage}>
+              <Select value={language} onValueChange={(value) => { setLanguage(value); setExecution(null); }}>
                 <SelectTrigger className="w-[180px]" aria-label="Language">
                   <Terminal className="mr-2 h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   <SelectValue />
@@ -310,7 +314,7 @@ export function DebuggerWorkspace() {
             <div className="relative mt-3 flex-1">
               <Textarea
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => { setCode(e.target.value); setExecution(null); }}
                 spellCheck={false}
                 placeholder="// Paste your buggy code here…"
                 className="min-h-[340px] resize-none rounded-xl border-border bg-[#1e1e2e] font-mono text-[13px] leading-relaxed text-foreground shadow-inner placeholder:text-muted-foreground/50 focus-visible:ring-emerald-500/40 dark:text-slate-100"
