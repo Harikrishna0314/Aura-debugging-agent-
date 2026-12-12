@@ -1,5 +1,7 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFile, unlink } from "node:fs/promises";
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.EXECUTOR_TOKEN;
@@ -56,8 +58,9 @@ function readJson(req) {
 function runInContainer({ code, language, stdin }) {
   const runtime = RUNTIMES[language];
   const source = Buffer.from(code, "utf8").toString("base64");
+  const cidPath = `/tmp/aura-${randomUUID()}.cid`;
   const args = [
-    "run", "--rm", "-i", "--pull=never",
+    "run", "--rm", "-i", "--pull=never", "--cidfile", cidPath,
     "--network=none", "--ipc=none",
     "--memory=128m", "--memory-swap=128m", "--cpus=0.5",
     "--pids-limit=64", "--read-only",
@@ -78,12 +81,29 @@ function runInContainer({ code, language, stdin }) {
     let outputExceeded = false;
     let timedOut = false;
     let spawnError = null;
+    let stopRequested = false;
+
+    const stopContainer = async () => {
+      if (stopRequested) return;
+      stopRequested = true;
+      try {
+        const id = (await readFile(cidPath, "utf8")).trim();
+        if (id) {
+          const killer = spawn("docker", ["kill", id], { stdio: "ignore" });
+          await new Promise(resolveKill => killer.on("close", resolveKill));
+        }
+      } catch {
+        // Container may not have started or may already have exited.
+      } finally {
+        child.kill("SIGKILL");
+      }
+    };
 
     const collect = (target, chunk) => {
       const remaining = MAX_OUTPUT - Buffer.byteLength(stdout) - Buffer.byteLength(stderr);
       if (chunk.length > remaining) {
         outputExceeded = true;
-        child.kill("SIGKILL");
+        void stopContainer();
         return target;
       }
       return target + chunk.toString("utf8");
@@ -94,6 +114,7 @@ function runInContainer({ code, language, stdin }) {
     child.on("error", error => { spawnError = error; });
     child.on("close", exitCode => {
       clearTimeout(timer);
+      void unlink(cidPath).catch(() => undefined);
       resolve({
         stdout,
         stderr: spawnError ? `Execution service error: ${spawnError.message}` : stderr,
@@ -107,7 +128,7 @@ function runInContainer({ code, language, stdin }) {
     child.stdin.end(stdin);
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      void stopContainer();
     }, TIMEOUT_MS);
   });
 }
